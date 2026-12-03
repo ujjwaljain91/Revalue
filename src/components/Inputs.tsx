@@ -184,6 +184,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
     minHeight: 48,
+    overflow: 'hidden',
   },
   multilineBox: {
     alignItems: 'flex-start',
@@ -198,12 +199,15 @@ const styles = StyleSheet.create({
   },
   iconLeft: {
     marginRight: Spacing.sm,
+    flexShrink: 0,
   },
   iconRight: {
     marginLeft: Spacing.sm,
+    flexShrink: 0,
   },
   input: {
     flex: 1,
+    minWidth: 0,
     fontFamily: FontFamily.body,
     fontSize: 15,
     color: Colors.textPrimary,

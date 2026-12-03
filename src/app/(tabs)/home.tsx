@@ -259,7 +259,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* 2x2 Exchange Mode Cards */}
+        {/* 4 Horizontal Exchange Mode Cards */}
         <View style={styles.quickGrid}>
           {QUICK_ACTIONS.map((act) => (
             <Pressable
@@ -275,13 +275,9 @@ export default function HomeScreen() {
               <View style={[styles.quickIcon, { backgroundColor: act.bg }]}>
                 <Ionicons name={act.icon} size={20} color={act.color} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.quickLabel}>{act.label}</Text>
-                <Text style={styles.quickSub} numberOfLines={1}>
-                  {act.sub}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
+              <Text style={styles.quickLabel} numberOfLines={1}>
+                {act.label}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -470,21 +466,22 @@ const styles = StyleSheet.create({
   },
   quickGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     paddingHorizontal: Spacing.lg,
     gap: Spacing.sm,
     marginBottom: Spacing.xl,
   },
   quickCard: {
-    width: '48.8%',
+    flex: 1,
+    minWidth: 0,
     backgroundColor: Colors.surface,
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Spacing.md,
-    flexDirection: 'row',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xs,
     alignItems: 'center',
-    gap: Spacing.sm,
+    justifyContent: 'center',
+    gap: 6,
     ...Shadows.card,
   },
   quickIcon: {
@@ -496,13 +493,9 @@ const styles = StyleSheet.create({
   },
   quickLabel: {
     fontFamily: FontFamily.headingBold,
-    fontSize: 14,
+    fontSize: 12.5,
     color: Colors.deepTeal,
-  },
-  quickSub: {
-    fontFamily: FontFamily.body,
-    fontSize: 11,
-    color: Colors.textSecondary,
+    textAlign: 'center',
   },
   listCta: {
     marginHorizontal: Spacing.lg,
