@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { RevalueLogo } from '@/components/RevalueLogo';
+import { RevalueMark } from '@/components/RevalueLogo';
 import { MobileShell } from '@/components/Layout';
-import { Colors, FontFamily, Radius, Shadows, Spacing } from '@/theme/tokens';
+import { Colors, Shadows } from '@/theme/tokens';
 import { useAppStore } from '@/store/useAppStore';
 
 export default function SplashScreen() {
@@ -41,21 +41,17 @@ export default function SplashScreen() {
     <MobileShell showDemoBanner={false} edges={['top', 'bottom']}>
       <View style={styles.container}>
         <View style={styles.ringOuter} />
-        <View style={styles.ringInner} />
 
         <Animated.View
           style={{
             opacity: fadeAnim,
             transform: [{ scale: scaleAnim }],
             alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          <View style={styles.logoCard}>
-            <RevalueLogo size={64} wordmarkSize={32} showWordmark showTagline />
-          </View>
-
-          <View style={styles.pill}>
-            <Text style={styles.pillText}>Student Community Marketplace</Text>
+          <View style={styles.logoCircle}>
+            <RevalueMark size={92} />
           </View>
         </Animated.View>
 
@@ -73,46 +69,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.background,
-    padding: Spacing.xxl,
     overflow: 'hidden',
     position: 'relative',
   },
   ringOuter: {
     position: 'absolute',
-    width: 380,
-    height: 380,
-    borderRadius: 190,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
     backgroundColor: Colors.lightGreen,
-    opacity: 0.7,
+    opacity: 0.75,
   },
-  ringInner: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: Colors.lightBlue,
-    opacity: 0.55,
-  },
-  logoCard: {
+  logoCircle: {
+    width: 156,
+    height: 156,
+    borderRadius: 78,
     backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xl,
-    borderRadius: Radius.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
     ...Shadows.elevated,
-  },
-  pill: {
-    marginTop: Spacing.lg,
-    backgroundColor: Colors.deepTeal,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-  },
-  pillText: {
-    fontFamily: FontFamily.bodySemiBold,
-    fontSize: 12,
-    color: Colors.white,
   },
   loaderWrap: {
     position: 'absolute',
