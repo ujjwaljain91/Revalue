@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Revalue",
+    "slug": "revalue",
+    "scheme": "revalue",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F7FAF9"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.revalue.campus"
+    },
+    "android": {
+      "package": "com.revalue.campus",
+      "adaptiveIcon": {
+        "backgroundColor": "#F7FAF9",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Revalue — Student Community Marketplace",
+      "shortName": "Revalue",
+      "themeColor": "#13AF7C",
+      "backgroundColor": "#F7FAF9"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-image-picker"
+    ]
+  }
+}
