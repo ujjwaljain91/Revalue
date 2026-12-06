@@ -74,6 +74,7 @@ export interface Profile {
   preferredCategories: string[];
   verificationStatus: VerificationStatus;
   role: UserRole;
+  coinsBalance?: number;
   isSuspended?: boolean;
   showProfilePublicly?: boolean;
   notificationPrefs?: {
@@ -165,6 +166,8 @@ export interface Offer {
   proposedReturnDate?: string | null;
   offeredListingId?: string | null;
   offeredListingTitle?: string | null;
+  redeemedCoins?: number;
+  coinDiscount?: number;
   message?: string;
   status: OfferStatus;
   createdAt: string;
@@ -183,6 +186,9 @@ export interface Exchange {
   acceptedOfferId?: string | null;
   exchangeType: ExchangeType;
   agreedPrice?: number | null;
+  redeemedCoins?: number;
+  coinDiscount?: number;
+  finalPayable?: number | null;
   agreedTerms: string;
   pickupLocation: string;
   scheduledAt?: string | null;
@@ -192,8 +198,41 @@ export interface Exchange {
   status: ExchangeStatus;
   initiatorConfirmed: boolean;
   ownerConfirmed: boolean;
+  coinsAwarded?: boolean;
   createdAt: string;
   completedAt?: string | null;
+}
+
+export interface CoinTransaction {
+  id: string;
+  userId: string;
+  type: 'earned' | 'redeemed';
+  coins: number;
+  rupeeValue: number;
+  title: string;
+  relatedExchangeId?: string;
+  createdAt: string;
+}
+
+export interface RewardItem {
+  id: string;
+  title: string;
+  partner: string;
+  category: 'merchandise' | 'campus_coupon' | 'brand_voucher';
+  costCoins: number;
+  description: string;
+  icon: string;
+}
+
+export interface RedeemedReward {
+  id: string;
+  userId: string;
+  rewardId: string;
+  rewardTitle: string;
+  partner: string;
+  costCoins: number;
+  voucherCode: string;
+  redeemedAt: string;
 }
 
 export interface Review {

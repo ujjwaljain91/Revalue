@@ -16,6 +16,7 @@ export default function ProfileTabScreen() {
   const listings = useAppStore((s) => s.listings);
   const exchanges = useAppStore((s) => s.exchanges);
   const reviews = useAppStore((s) => s.reviews);
+  const coinTransactions = useAppStore((s) => s.coinTransactions);
   const deleteListing = useAppStore((s) => s.deleteListing);
   const setListingStatus = useAppStore((s) => s.setListingStatus);
 
@@ -41,6 +42,11 @@ export default function ProfileTabScreen() {
   const userReviews = useMemo(
     () => reviews.filter((r) => r.revieweeId === user?.id),
     [reviews, user]
+  );
+
+  const myCoinTxs = useMemo(
+    () => coinTransactions.filter((t) => t.userId === user?.id).slice(0, 4),
+    [coinTransactions, user]
   );
 
   const avgRating =
@@ -164,6 +170,49 @@ export default function ProfileTabScreen() {
           />
         </View>
 
+        {/* Revalue Coins Reward Wallet */}
+        <View style={styles.coinsCard}>
+          <View style={styles.coinsHeader}>
+            <View style={styles.coinsIcon}>
+              <Ionicons name="sparkles" size={20} color="#9C6300" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.coinsTitle}>Revalue Coins</Text>
+              <Text style={styles.coinsSub}>
+                Redeem for merch & company coupons
+              </Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.coinsBalance}>{user.coinsBalance ?? 0}</Text>
+              <Pressable onPress={() => router.push('/rewards')}>
+                <Text style={styles.coinsValue}>Rewards Store →</Text>
+              </Pressable>
+            </View>
+          </View>
+          {myCoinTxs.length > 0 && (
+            <View style={styles.coinsHistory}>
+              {myCoinTxs.map((tx) => (
+                <View key={tx.id} style={styles.coinTxRow}>
+                  <Text style={styles.coinTxTitle} numberOfLines={1}>
+                    {tx.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.coinTxAmount,
+                      {
+                        color:
+                          tx.type === 'earned' ? Colors.primaryDark : Colors.error,
+                      },
+                    ]}
+                  >
+                    {tx.type === 'earned' ? `+${tx.coins}` : `-${tx.coins}`}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
         {/* Manage My Listings directly from Profile */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>My Listings ({myListings.length})</Text>
@@ -223,6 +272,13 @@ export default function ProfileTabScreen() {
 
         {/* Quick Navigation */}
         <View style={styles.menuCard}>
+          <MenuRow
+            icon="gift-outline"
+            iconBg={Colors.lightYellow}
+            iconColor="#9C6300"
+            label="Rewards Store (Merch & Coupons)"
+            onPress={() => router.push('/rewards')}
+          />
           <MenuRow
             icon="chatbubbles-outline"
             iconBg={Colors.lightGreen}
@@ -557,5 +613,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
     lineHeight: 19,
+  },
+  coinsCard: {
+    backgroundColor: Colors.lightYellow,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: '#F3D9A6',
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  coinsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  coinsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinsTitle: {
+    fontFamily: FontFamily.headingBold,
+    fontSize: 15.5,
+    color: Colors.deepTeal,
+  },
+  coinsSub: {
+    fontFamily: FontFamily.body,
+    fontSize: 12,
+    color: '#9C6300',
+  },
+  coinsBalance: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 20,
+    color: Colors.deepTeal,
+  },
+  coinsValue: {
+    fontFamily: FontFamily.bodySemiBold,
+    fontSize: 11.5,
+    color: '#9C6300',
+  },
+  coinsHistory: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(156, 99, 0, 0.15)',
+    paddingTop: Spacing.sm,
+    gap: 6,
+  },
+  coinTxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  coinTxTitle: {
+    flex: 1,
+    fontFamily: FontFamily.body,
+    fontSize: 12.5,
+    color: Colors.textPrimary,
+  },
+  coinTxAmount: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 12.5,
   },
 });

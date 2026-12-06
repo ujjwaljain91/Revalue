@@ -198,7 +198,12 @@ export default function ChatDetailScreen() {
               key={off.id}
               offer={off}
               currentUserId={user.id}
-              onAccept={() => respondToOffer(off.id, 'accepted')}
+              onAccept={() => {
+                const res = respondToOffer(off.id, 'accepted');
+                if (res?.exchangeId) {
+                  router.push(`/exchange/confirm/${res.exchangeId}`);
+                }
+              }}
               onReject={() => respondToOffer(off.id, 'rejected')}
               onWithdraw={() => respondToOffer(off.id, 'withdrawn')}
               onCounter={() => {

@@ -848,4 +848,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.error,
   },
+  coinsRedeemBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.lightYellow,
+    borderWidth: 1,
+    borderColor: '#F3D9A6',
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  coinsRedeemBoxActive: {
+    backgroundColor: Colors.lightGreen,
+    borderColor: Colors.primary,
+  },
+  coinsRedeemTitle: {
+    fontFamily: FontFamily.headingSemiBold,
+    fontSize: 13,
+    color: Colors.deepTeal,
+  },
+  coinsRedeemSub: {
+    fontFamily: FontFamily.body,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
 });

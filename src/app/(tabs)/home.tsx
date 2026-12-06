@@ -140,8 +140,6 @@ export default function HomeScreen() {
     [recentlyViewedIds, activeListings]
   );
 
-  const firstName = user?.fullName.split(' ')[0] ?? 'Student';
-
   const renderSection = (title: string, items: Listing[], filterType?: ExchangeType, filterCat?: string) => {
     if (items.length === 0) return null;
     return (
@@ -233,7 +231,7 @@ export default function HomeScreen() {
             <Text style={styles.liveCountText}>{activeListings.length} active</Text>
           </View>
 
-          <Text style={styles.greeting}>Hey, {firstName}!</Text>
+          <Text style={styles.greeting}>Hey, Dtu!</Text>
           <Text style={styles.subGreeting}>
             What are you looking for on campus today?
           </Text>
@@ -256,6 +254,15 @@ export default function HomeScreen() {
               <View style={[styles.statDot, { backgroundColor: Colors.accent }]} />
               <Text style={styles.heroStatText}>{borrowItems.length} to borrow</Text>
             </View>
+            <Pressable
+              onPress={() => router.push('/rewards')}
+              style={styles.heroCoinPill}
+            >
+              <Ionicons name="sparkles" size={12} color={Colors.accent} />
+              <Text style={styles.heroCoinText}>
+                {user?.coinsBalance ?? 0} Coins · Rewards →
+              </Text>
+            </Pressable>
           </View>
         </View>
 
@@ -463,6 +470,21 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bodyMedium,
     fontSize: 12,
     color: 'rgba(255,255,255,0.88)',
+  },
+  heroCoinPill: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(253, 175, 40, 0.18)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  heroCoinText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 11.5,
+    color: Colors.lightYellow,
   },
   quickGrid: {
     flexDirection: 'row',

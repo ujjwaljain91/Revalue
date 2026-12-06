@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,11 +9,12 @@ import {
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppHeader, MobileShell } from '@/components/Layout';
-import { StatusTimeline } from '@/components/ExchangeWidgets';
+import { ReviewCard, StatusTimeline } from '@/components/ExchangeWidgets';
+import { ExchangeTypeBadge } from '@/components/Badges';
 import { AppTextInput } from '@/components/Inputs';
 import { PrimaryButton } from '@/components/Buttons';
 import { ConfirmationDialog, EmptyState } from '@/components/Feedback';
-import { Colors, FontFamily, Radius, Spacing } from '@/theme/tokens';
+import { Colors, FontFamily, Radius, Shadows, Spacing } from '@/theme/tokens';
 import { useAppStore, useCurrentUser } from '@/store/useAppStore';
 
 export default function ExchangeDetailScreen() {
@@ -24,16 +24,19 @@ export default function ExchangeDetailScreen() {
   const reviews = useAppStore((s) => s.reviews);
   const scheduleExchange = useAppStore((s) => s.scheduleExchange);
   const confirmHandover = useAppStore((s) => s.confirmHandover);
+  const updateExchangeStatus = useAppStore((s) => s.updateExchangeStatus);
   const requestBorrowReturn = useAppStore((s) => s.requestBorrowReturn);
   const confirmBorrowReturn = useAppStore((s) => s.confirmBorrowReturn);
   const cancelExchange = useAppStore((s) => s.cancelExchange);
   const submitReview = useAppStore((s) => s.submitReview);
 
-  const [scheduleDate, setScheduleDate] = useState('2026-12-05 17:00');
+  const [scheduleDate, setScheduleDate] = useState(
+    exchange?.scheduledAt || '2026-12-07 17:00'
+  );
   const [pickupSpot, setPickupSpot] = useState(exchange?.pickupLocation ?? '');
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  const [showReviewModal, setShowReviewModal] = useState(false);
+  // Inline rating & review state
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -50,7 +53,9 @@ export default function ExchangeDetailScreen() {
   const isInitiator = exchange.initiatorId === user.id;
   const isOwner = exchange.ownerId === user.id;
   const iConfirmed = isInitiator ? exchange.initiatorConfirmed : exchange.ownerConfirmed;
-  const alreadyReviewed = reviews.some(
+  const otherName = isInitiator ? exchange.ownerName : exchange.initiatorName;
+
+  const myReview = reviews.find(
     (r) => r.exchangeId === exchange.id && r.reviewerId === user.id
   );
 
@@ -61,14 +66,34 @@ export default function ExchangeDetailScreen() {
       setReviewError(res.error ?? 'Could not submit review.');
       return;
     }
-    setShowReviewModal(false);
+    setComment('');
   };
 
   return (
     <MobileShell edges={['top', 'bottom']}>
-      <AppHeader title="Exchange Details" showBack />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <AppHeader
+        title="Exchange Management"
+        showBack
+        rightAction={
+          <Pressable
+            onPress={() => router.push(`/exchange/confirm/${exchange.id}`)}
+            style={styles.receiptPill}
+          >
+            <Text style={styles.receiptPillText}>Summary</Text>
+          </Pressable>
+        }
+      />
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Summary Card */}
         <View style={styles.card}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <ExchangeTypeBadge type={exchange.exchangeType} />
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusBadgeText}>
+                {exchange.status.replace(/_/g, ' ').toUpperCase()}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.title}>{exchange.listingTitle}</Text>
           <Text style={styles.terms}>{exchange.agreedTerms}</Text>
           <Text style={styles.meta}>
@@ -83,6 +108,133 @@ export default function ExchangeDetailScreen() {
           )}
         </View>
 
+        {/* Update Exchange Status (Completed / Pending / Cancelled) */}
+        {exchange.status !== 'cancelled' && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Update Exchange Status</Text>
+            <Text style={styles.desc}>
+              Let Revalue know the outcome of your meetup so both students can track or leave a review.
+            </Text>
+            <View style={styles.statusButtonsGrid}>
+              <Pressable
+                onPress={() => updateExchangeStatus(exchange.id, 'completed')}
+                style={[
+                  styles.statusChoice,
+                  exchange.status === 'completed' && styles.statusChoiceDone,
+                ]}
+              >
+                <Ionicons
+                  name="checkmark-circle"
+                  size={20}
+                  color={exchange.status === 'completed' ? Colors.white : Colors.primary}
+                />
+                <Text
+                  style={[
+                    styles.statusChoiceText,
+                    exchange.status === 'completed' && { color: Colors.white },
+                  ]}
+                >
+                  Completed
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => updateExchangeStatus(exchange.id, 'pending')}
+                style={[
+                  styles.statusChoice,
+                  exchange.status !== 'completed' && styles.statusChoicePending,
+                ]}
+              >
+                <Ionicons
+                  name="time"
+                  size={20}
+                  color={exchange.status !== 'completed' ? '#9C6300' : Colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.statusChoiceText,
+                    exchange.status !== 'completed' && { color: '#9C6300' },
+                  ]}
+                >
+                  Pending
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setShowCancelConfirm(true)}
+                style={styles.statusChoice}
+              >
+                <Ionicons name="close-circle" size={20} color={Colors.error} />
+                <Text style={[styles.statusChoiceText, { color: Colors.error }]}>
+                  Cancelled
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* Completed -> Earned Coins Celebration + Rating & Written Review */}
+        {exchange.status === 'completed' && (
+          <View style={styles.reviewBoxCard}>
+            <View style={styles.rewardCelebration}>
+              <View style={styles.earnedCoinsPill}>
+                <Ionicons name="sparkles" size={15} color="#9C6300" />
+                <Text style={styles.earnedCoinsText}>
+                  You earned +{exchange.exchangeType === 'free' ? 60 : exchange.exchangeType === 'lend' || exchange.exchangeType === 'swap' ? 40 : 50} Revalue Coins!
+                </Text>
+              </View>
+              <Text style={styles.rewardSubText}>
+                Total balance: {user.coinsBalance ?? 0} Coins. Redeem for campus merch & partner coupons!
+              </Text>
+              <Pressable
+                onPress={() => router.push('/rewards')}
+                style={styles.rewardStoreBtn}
+              >
+                <Ionicons name="gift-outline" size={15} color={Colors.white} />
+                <Text style={styles.rewardStoreBtnText}>Open Rewards Store →</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.reviewHeaderRow}>
+              <Ionicons name="star" size={20} color={Colors.accent} />
+              <Text style={styles.sectionTitle}>
+                {myReview ? 'Your Review' : `Rate ${otherName}`}
+              </Text>
+            </View>
+
+            {myReview ? (
+              <ReviewCard review={myReview} />
+            ) : (
+              <>
+                <Text style={styles.desc}>
+                  Exchange complete! Share a star rating and written review to help your campus community.
+                </Text>
+                <View style={styles.starsRow}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Pressable key={s} onPress={() => setRating(s)} hitSlop={6}>
+                      <Ionicons
+                        name={s <= rating ? 'star' : 'star-outline'}
+                        size={34}
+                        color={Colors.accent}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+                {reviewError && <Text style={styles.errorText}>{reviewError}</Text>}
+                <AppTextInput
+                  label="Write a review (optional)"
+                  multiline
+                  placeholder="How was the meetup, punctuality, and item condition?"
+                  value={comment}
+                  onChangeText={setComment}
+                />
+                <PrimaryButton title="Submit rating & review" onPress={handleReview} />
+              </>
+            )}
+          </View>
+        )}
+
+        {/* Progress Timeline */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Exchange Progress</Text>
           <StatusTimeline status={exchange.status} />
@@ -90,7 +242,8 @@ export default function ExchangeDetailScreen() {
 
         {/* Schedule Meetup */}
         {(exchange.status === 'agreement_accepted' ||
-          exchange.status === 'exchange_scheduled') && (
+          exchange.status === 'exchange_scheduled' ||
+          exchange.status === 'awaiting_handover') && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Schedule Meetup</Text>
             <AppTextInput
@@ -112,15 +265,14 @@ export default function ExchangeDetailScreen() {
           </View>
         )}
 
-        {/* Handover Confirmation */}
+        {/* Dual-Party Handover Confirmation */}
         {exchange.status !== 'completed' &&
           exchange.status !== 'cancelled' &&
           exchange.status !== 'in_progress' && (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Handover Confirmation</Text>
+              <Text style={styles.sectionTitle}>Dual-Party Handover</Text>
               <Text style={styles.desc}>
-                Both participants must confirm handover. Initiator:{' '}
-                {exchange.initiatorConfirmed ? 'Confirmed' : 'Pending'} · Owner:{' '}
+                Initiator: {exchange.initiatorConfirmed ? 'Confirmed' : 'Pending'} · Owner:{' '}
                 {exchange.ownerConfirmed ? 'Confirmed' : 'Pending'}
               </Text>
               <PrimaryButton
@@ -155,84 +307,12 @@ export default function ExchangeDetailScreen() {
             )}
           </View>
         )}
-
-        {/* Completed -> Review */}
-        {exchange.status === 'completed' && (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Exchange Completed</Text>
-            <Text style={styles.desc}>
-              Thank you for keeping things moving in your campus community!
-            </Text>
-            {!alreadyReviewed ? (
-              <PrimaryButton
-                title="Leave a rating & review"
-                onPress={() => setShowReviewModal(true)}
-              />
-            ) : (
-              <Text style={styles.reviewedText}>You submitted a review for this exchange.</Text>
-            )}
-          </View>
-        )}
-
-        {exchange.status !== 'completed' && exchange.status !== 'cancelled' && (
-          <PrimaryButton
-            title="Cancel exchange"
-            variant="outline"
-            onPress={() => setShowCancelConfirm(true)}
-          />
-        )}
       </ScrollView>
-
-      {/* Review Modal */}
-      <Modal
-        visible={showReviewModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowReviewModal(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.sectionTitle}>Rate your experience</Text>
-            <View style={styles.starsRow}>
-              {[1, 2, 3, 4, 5].map((s) => (
-                <Pressable key={s} onPress={() => setRating(s)}>
-                  <Ionicons
-                    name={s <= rating ? 'star' : 'star-outline'}
-                    size={32}
-                    color={Colors.accent}
-                  />
-                </Pressable>
-              ))}
-            </View>
-            {reviewError && <Text style={styles.errorText}>{reviewError}</Text>}
-            <AppTextInput
-              label="Written review (optional)"
-              multiline
-              placeholder="How was the meetup and item condition?"
-              value={comment}
-              onChangeText={setComment}
-            />
-            <View style={{ flexDirection: 'row', gap: Spacing.md }}>
-              <PrimaryButton
-                title="Cancel"
-                variant="outline"
-                onPress={() => setShowReviewModal(false)}
-                style={{ flex: 1 }}
-              />
-              <PrimaryButton
-                title="Submit review"
-                onPress={handleReview}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       <ConfirmationDialog
         visible={showCancelConfirm}
         title="Cancel exchange?"
-        message="This will cancel the agreement and make the listing active again."
+        message="This will mark the exchange as cancelled and make the listing active again."
         confirmLabel="Cancel exchange"
         destructive
         onCancel={() => setShowCancelConfirm(false)}
@@ -247,6 +327,17 @@ export default function ExchangeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  receiptPill: {
+    backgroundColor: Colors.lightBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+  },
+  receiptPillText: {
+    fontFamily: FontFamily.bodySemiBold,
+    fontSize: 12,
+    color: Colors.secondaryDark,
+  },
   scroll: {
     padding: Spacing.lg,
     gap: Spacing.md,
@@ -254,11 +345,23 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.xl,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: Spacing.lg,
     gap: Spacing.sm,
+    ...Shadows.card,
+  },
+  statusBadge: {
+    backgroundColor: Colors.surfaceMuted,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+  },
+  statusBadgeText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 10,
+    color: Colors.deepTeal,
   },
   title: {
     fontFamily: FontFamily.headingBold,
@@ -291,22 +394,93 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     lineHeight: 19,
   },
-  reviewedText: {
-    fontFamily: FontFamily.bodyMedium,
-    fontSize: 13,
-    color: Colors.primaryDark,
+  statusButtonsGrid: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: 4,
   },
-  modalBackdrop: {
+  statusChoice: {
     flex: 1,
-    backgroundColor: Colors.overlay,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: Spacing.xl,
-  },
-  modalCard: {
+    gap: 4,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1.25,
+    borderColor: Colors.border,
     backgroundColor: Colors.surface,
+  },
+  statusChoiceDone: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  statusChoicePending: {
+    backgroundColor: Colors.lightYellow,
+    borderColor: Colors.accent,
+  },
+  statusChoiceText: {
+    fontFamily: FontFamily.bodySemiBold,
+    fontSize: 12,
+    color: Colors.textPrimary,
+  },
+  reviewBoxCard: {
+    backgroundColor: Colors.lightGreen,
     borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    gap: Spacing.md,
+    borderWidth: 1,
+    borderColor: '#CBEBD9',
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  reviewHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  earnedCoinsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: Colors.lightYellow,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+  },
+  earnedCoinsText: {
+    fontFamily: FontFamily.bodyBold,
+    fontSize: 12,
+    color: '#9C6300',
+  },
+  rewardCelebration: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: '#F3D9A6',
+    padding: Spacing.md,
+    gap: 6,
+    marginBottom: 4,
+  },
+  rewardSubText: {
+    fontFamily: FontFamily.body,
+    fontSize: 12.5,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  rewardStoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: Colors.deepTeal,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+    marginTop: 2,
+  },
+  rewardStoreBtnText: {
+    fontFamily: FontFamily.bodySemiBold,
+    fontSize: 12,
+    color: Colors.white,
   },
   starsRow: {
     flexDirection: 'row',

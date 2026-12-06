@@ -5,6 +5,7 @@ import type {
   AppNotification,
   AuditLogEntry,
   Category,
+  CoinTransaction,
   College,
   Conversation,
   Exchange,
@@ -15,8 +16,10 @@ import type {
   Offer,
   ProductCondition,
   Profile,
+  RedeemedReward,
   ReportItem,
   Review,
+  RewardItem,
   VerificationRequest,
 } from '@/types/models';
 import {
@@ -56,6 +59,14 @@ const PROHIBITED_KEYWORDS = [
 
 function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export const COINS_PER_RUPEE = 10; // 100 Revalue Coins = ₹10 discount
+
+export function calcRewardCoins(exchangeType: ExchangeType): number {
+  if (exchangeType === 'free') return 60;
+  if (exchangeType === 'lend' || exchangeType === 'swap') return 40;
+  return 50;
 }
 
 export interface CreateListingInput {
@@ -101,6 +112,9 @@ interface AppState {
   messages: Message[];
   offers: Offer[];
   exchanges: Exchange[];
+  coinTransactions: CoinTransaction[];
+  rewardsCatalog: RewardItem[];
+  redeemedRewards: RedeemedReward[];
   reviews: Review[];
   notifications: AppNotification[];
   blockedUserIds: Record<string, string[]>;
@@ -154,17 +168,20 @@ interface AppState {
     proposedReturnDate?: string | null;
     offeredListingId?: string | null;
     offeredListingTitle?: string | null;
+    redeemedCoins?: number;
     message?: string;
   }) => { ok: boolean; offer?: Offer; conversationId?: string; error?: string };
-  respondToOffer: (offerId: string, action: 'accepted' | 'rejected' | 'withdrawn' | 'countered', counterPrice?: number) => void;
+  respondToOffer: (offerId: string, action: 'accepted' | 'rejected' | 'withdrawn' | 'countered', counterPrice?: number) => { exchangeId?: string };
 
   scheduleExchange: (exchangeId: string, scheduledAt: string, pickupLocation?: string) => void;
   confirmHandover: (exchangeId: string) => void;
+  updateExchangeStatus: (exchangeId: string, decision: 'pending' | 'completed' | 'cancelled') => void;
   requestBorrowReturn: (exchangeId: string) => void;
   confirmBorrowReturn: (exchangeId: string) => void;
   cancelExchange: (exchangeId: string) => void;
 
   submitReview: (exchangeId: string, rating: number, comment?: string) => { ok: boolean; error?: string };
+  redeemRewardItem: (rewardId: string) => { ok: boolean; redeemed?: RedeemedReward; error?: string };
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
 
@@ -207,6 +224,83 @@ export const useAppStore = create<AppState>()(
       messages: DEMO_MESSAGES,
       offers: DEMO_OFFERS,
       exchanges: DEMO_EXCHANGES,
+      coinTransactions: [
+        {
+          id: 'coin-welcome',
+          userId: 'user-demo-student',
+          type: 'earned',
+          coins: 150,
+          rupeeValue: 15,
+          title: 'Campus Welcome Bonus',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      rewardsCatalog: [
+        {
+          id: 'rew-1',
+          title: 'Campus Canteen ₹50 Meal Voucher',
+          partner: 'Campus Food Court (Sample)',
+          category: 'campus_coupon',
+          costCoins: 100,
+          description: 'Redeem for ₹50 off on snacks or lunch at the campus canteen.',
+          icon: 'fast-food-outline',
+        },
+        {
+          id: 'rew-2',
+          title: 'Café Brew 25% Off Coupon',
+          partner: 'Campus Coffee Bar (Sample)',
+          category: 'campus_coupon',
+          costCoins: 75,
+          description: 'Enjoy 25% off any coffee or cold beverage between classes.',
+          icon: 'cafe-outline',
+        },
+        {
+          id: 'rew-3',
+          title: 'Revalue Eco Canvas Tote Bag',
+          partner: 'Revalue Official Merch',
+          category: 'merchandise',
+          costCoins: 200,
+          description: 'Heavy-duty cotton campus tote bag with the Revalue emblem.',
+          icon: 'bag-handle-outline',
+        },
+        {
+          id: 'rew-4',
+          title: 'Revalue Insulated Sipper Bottle',
+          partner: 'Revalue Official Merch',
+          category: 'merchandise',
+          costCoins: 350,
+          description: '500ml matte-finish stainless steel bottle for hostel & classes.',
+          icon: 'water-outline',
+        },
+        {
+          id: 'rew-5',
+          title: 'Revalue Campus Hoodie (Limited)',
+          partner: 'Revalue Official Merch',
+          category: 'merchandise',
+          costCoins: 600,
+          description: 'Soft fleece hoodie in Deep Teal & Revalue Green.',
+          icon: 'shirt-outline',
+        },
+        {
+          id: 'rew-6',
+          title: 'Campus Bookstore ₹100 Voucher',
+          partner: 'Academic Book Hub (Sample)',
+          category: 'brand_voucher',
+          costCoins: 250,
+          description: '₹100 off on stationery, notebooks, or lab manuals.',
+          icon: 'book-outline',
+        },
+        {
+          id: 'rew-7',
+          title: 'TechGear ₹150 Accessory Coupon',
+          partner: 'Partner Electronics (Sample)',
+          category: 'brand_voucher',
+          costCoins: 300,
+          description: '₹150 off cables, laptop sleeves, or desk accessories.',
+          icon: 'headset-outline',
+        },
+      ],
+      redeemedRewards: [],
       reviews: DEMO_REVIEWS,
       notifications: DEMO_NOTIFICATIONS,
       blockedUserIds: {},
@@ -670,6 +764,21 @@ export const useAppStore = create<AppState>()(
         const conv = get().startConversation(listing.id, listing.ownerId);
         if (!conv) return { ok: false, error: 'Cannot message this user.' };
 
+        const userCoins = user.coinsBalance ?? 0;
+        const requestedCoins = Math.max(0, Math.floor(input.redeemedCoins ?? 0));
+        if (requestedCoins > userCoins) {
+          return { ok: false, error: `You only have ${userCoins} Revalue Coins available.` };
+        }
+        const basePrice =
+          listing.exchangeType === 'sell'
+            ? input.offeredPrice ?? listing.price ?? 0
+            : listing.exchangeType === 'lend'
+            ? listing.refundableDeposit ?? listing.price ?? 0
+            : 0;
+        const rawDiscount = Math.floor(requestedCoins / COINS_PER_RUPEE);
+        const coinDiscount = Math.min(rawDiscount, Math.max(0, basePrice));
+        const redeemedCoins = coinDiscount * COINS_PER_RUPEE;
+
         const now = new Date().toISOString();
         const offer: Offer = {
           id: uid('off'),
@@ -686,17 +795,24 @@ export const useAppStore = create<AppState>()(
           proposedReturnDate: input.proposedReturnDate ?? null,
           offeredListingId: input.offeredListingId ?? null,
           offeredListingTitle: input.offeredListingTitle ?? null,
+          redeemedCoins,
+          coinDiscount,
           message: input.message?.trim(),
           status: 'pending',
           createdAt: now,
           updatedAt: now,
         };
 
+        const coinNote =
+          redeemedCoins > 0
+            ? ` (using ${redeemedCoins} Revalue Coins for ₹${coinDiscount} off)`
+            : '';
+
         const summaryText =
           listing.exchangeType === 'sell'
-            ? `Sent an offer of ₹${input.offeredPrice ?? 0}`
+            ? `Sent an offer of ₹${input.offeredPrice ?? 0}${coinNote}`
             : listing.exchangeType === 'lend'
-            ? `Requested to borrow (${input.proposedStartDate} to ${input.proposedReturnDate})`
+            ? `Requested to borrow (${input.proposedStartDate} to ${input.proposedReturnDate})${coinNote}`
             : listing.exchangeType === 'swap'
             ? `Proposed a swap: ${input.offeredListingTitle || 'Item'}`
             : 'Requested this free item';
@@ -738,12 +854,18 @@ export const useAppStore = create<AppState>()(
       respondToOffer: (offerId, action, counterPrice) => {
         const userId = get().currentUserId;
         const offer = get().offers.find((o) => o.id === offerId);
-        if (!offer || !userId) return;
+        if (!offer || !userId) return {};
         const listing = get().listings.find((l) => l.id === offer.listingId);
         const now = new Date().toISOString();
 
         let createdExchange: Exchange | null = null;
+        let redeemTx: CoinTransaction | null = null;
         if (action === 'accepted' && listing) {
+          const baseAgreed = offer.offeredPrice ?? listing.price ?? 0;
+          const redeemedCoins = offer.redeemedCoins ?? 0;
+          const coinDiscount = offer.coinDiscount ?? 0;
+          const finalPayable = Math.max(0, baseAgreed - coinDiscount);
+
           createdExchange = {
             id: uid('exc'),
             listingId: listing.id,
@@ -755,22 +877,39 @@ export const useAppStore = create<AppState>()(
             ownerName: offer.receiverName,
             acceptedOfferId: offer.id,
             exchangeType: offer.exchangeType,
-            agreedPrice: offer.offeredPrice ?? listing.price ?? 0,
+            agreedPrice: baseAgreed,
+            redeemedCoins,
+            coinDiscount,
+            finalPayable,
             agreedTerms:
               offer.exchangeType === 'lend'
-                ? `Borrow ${offer.proposedStartDate ?? ''} to ${offer.proposedReturnDate ?? ''}`
+                ? `Borrow ${offer.proposedStartDate ?? ''} to ${offer.proposedReturnDate ?? ''}${coinDiscount > 0 ? ` · ₹${coinDiscount} coin discount` : ''}`
                 : offer.exchangeType === 'swap'
                 ? `Swap for ${offer.offeredListingTitle ?? 'proposed item'}`
                 : offer.exchangeType === 'free'
                 ? 'Free community giveaway'
-                : `Agreed price: ₹${offer.offeredPrice ?? listing.price ?? 0}`,
+                : `Agreed: ₹${baseAgreed}${coinDiscount > 0 ? ` - ₹${coinDiscount} (${redeemedCoins} coins) = ₹${finalPayable}` : ''}`,
             pickupLocation: listing.campusLocation,
             dueDate: offer.proposedReturnDate ?? null,
             status: 'agreement_accepted',
             initiatorConfirmed: false,
             ownerConfirmed: false,
+            coinsAwarded: false,
             createdAt: now,
           };
+
+          if (redeemedCoins > 0) {
+            redeemTx = {
+              id: uid('coin'),
+              userId: offer.senderId,
+              type: 'redeemed',
+              coins: redeemedCoins,
+              rupeeValue: coinDiscount,
+              title: `Redeemed on ${listing.title}`,
+              relatedExchangeId: createdExchange.id,
+              createdAt: now,
+            };
+          }
         }
 
         const statusMsg: Message = {
@@ -799,6 +938,23 @@ export const useAppStore = create<AppState>()(
               : o
           ),
           exchanges: createdExchange ? [createdExchange, ...state.exchanges] : state.exchanges,
+          profiles:
+            redeemTx && createdExchange?.redeemedCoins
+              ? state.profiles.map((p) =>
+                  p.id === offer.senderId
+                    ? {
+                        ...p,
+                        coinsBalance: Math.max(
+                          0,
+                          (p.coinsBalance ?? 0) - (createdExchange?.redeemedCoins ?? 0)
+                        ),
+                      }
+                    : p
+                )
+              : state.profiles,
+          coinTransactions: redeemTx
+            ? [redeemTx, ...state.coinTransactions]
+            : state.coinTransactions,
           listings:
             action === 'accepted' && listing
               ? state.listings.map((l) =>
@@ -821,6 +977,8 @@ export const useAppStore = create<AppState>()(
             ...state.notifications,
           ],
         }));
+
+        return { exchangeId: createdExchange?.id };
       },
 
       scheduleExchange: (exchangeId, scheduledAt, pickupLocation) => {
@@ -856,25 +1014,166 @@ export const useAppStore = create<AppState>()(
             : 'completed'
           : 'awaiting_handover';
 
-        set((state) => ({
-          exchanges: state.exchanges.map((e) =>
-            e.id === exchangeId
-              ? {
-                  ...e,
-                  initiatorConfirmed: nextInit,
-                  ownerConfirmed: nextOwner,
-                  status: nextStatus,
-                  completedAt: nextStatus === 'completed' ? new Date().toISOString() : e.completedAt,
-                }
-              : e
-          ),
-          listings:
-            nextStatus === 'completed'
-              ? state.listings.map((l) =>
-                  l.id === exc.listingId ? { ...l, status: 'completed' } : l
+        set((state) => {
+          const now = new Date().toISOString();
+          const reward = calcRewardCoins(exc.exchangeType);
+          const shouldAward = nextStatus === 'completed' && !exc.coinsAwarded;
+          const rupeeVal = Math.floor(reward / COINS_PER_RUPEE);
+          const newTxs: CoinTransaction[] = shouldAward
+            ? [
+                {
+                  id: uid('coin'),
+                  userId: exc.initiatorId,
+                  type: 'earned',
+                  coins: reward,
+                  rupeeValue: rupeeVal,
+                  title: `Completed ${exc.exchangeType}: ${exc.listingTitle}`,
+                  relatedExchangeId: exc.id,
+                  createdAt: now,
+                },
+                {
+                  id: uid('coin'),
+                  userId: exc.ownerId,
+                  type: 'earned',
+                  coins: reward,
+                  rupeeValue: rupeeVal,
+                  title: `Completed ${exc.exchangeType}: ${exc.listingTitle}`,
+                  relatedExchangeId: exc.id,
+                  createdAt: now,
+                },
+              ]
+            : [];
+
+          return {
+            exchanges: state.exchanges.map((e) =>
+              e.id === exchangeId
+                ? {
+                    ...e,
+                    initiatorConfirmed: nextInit,
+                    ownerConfirmed: nextOwner,
+                    status: nextStatus,
+                    coinsAwarded: shouldAward ? true : e.coinsAwarded,
+                    completedAt: nextStatus === 'completed' ? now : e.completedAt,
+                  }
+                : e
+            ),
+            profiles: shouldAward
+              ? state.profiles.map((p) =>
+                  p.id === exc.initiatorId || p.id === exc.ownerId
+                    ? { ...p, coinsBalance: (p.coinsBalance ?? 0) + reward }
+                    : p
                 )
-              : state.listings,
-        }));
+              : state.profiles,
+            coinTransactions: shouldAward
+              ? [...newTxs, ...state.coinTransactions]
+              : state.coinTransactions,
+            listings:
+              nextStatus === 'completed'
+                ? state.listings.map((l) =>
+                    l.id === exc.listingId ? { ...l, status: 'completed' } : l
+                  )
+                : state.listings,
+          };
+        });
+      },
+
+      updateExchangeStatus: (exchangeId, decision) => {
+        const userId = get().currentUserId;
+        const exc = get().exchanges.find((e) => e.id === exchangeId);
+        if (!exc || !userId) return;
+
+        const now = new Date().toISOString();
+        const nextStatus =
+          decision === 'completed'
+            ? 'completed'
+            : decision === 'cancelled'
+            ? 'cancelled'
+            : 'awaiting_handover';
+
+        const otherUserId = exc.initiatorId === userId ? exc.ownerId : exc.initiatorId;
+
+        set((state) => {
+          const reward = calcRewardCoins(exc.exchangeType);
+          const shouldAward = decision === 'completed' && !exc.coinsAwarded;
+          const rupeeVal = Math.floor(reward / COINS_PER_RUPEE);
+          const newTxs: CoinTransaction[] = shouldAward
+            ? [
+                {
+                  id: uid('coin'),
+                  userId: exc.initiatorId,
+                  type: 'earned',
+                  coins: reward,
+                  rupeeValue: rupeeVal,
+                  title: `Completed ${exc.exchangeType}: ${exc.listingTitle}`,
+                  relatedExchangeId: exc.id,
+                  createdAt: now,
+                },
+                {
+                  id: uid('coin'),
+                  userId: exc.ownerId,
+                  type: 'earned',
+                  coins: reward,
+                  rupeeValue: rupeeVal,
+                  title: `Completed ${exc.exchangeType}: ${exc.listingTitle}`,
+                  relatedExchangeId: exc.id,
+                  createdAt: now,
+                },
+              ]
+            : [];
+
+          return {
+            exchanges: state.exchanges.map((e) =>
+              e.id === exchangeId
+                ? {
+                    ...e,
+                    status: nextStatus,
+                    initiatorConfirmed: decision === 'completed' ? true : e.initiatorConfirmed,
+                    ownerConfirmed: decision === 'completed' ? true : e.ownerConfirmed,
+                    coinsAwarded: shouldAward ? true : e.coinsAwarded,
+                    completedAt: decision === 'completed' ? now : null,
+                  }
+                : e
+            ),
+            profiles: shouldAward
+              ? state.profiles.map((p) =>
+                  p.id === exc.initiatorId || p.id === exc.ownerId
+                    ? { ...p, coinsBalance: (p.coinsBalance ?? 0) + reward }
+                    : p
+                )
+              : state.profiles,
+            coinTransactions: shouldAward
+              ? [...newTxs, ...state.coinTransactions]
+              : state.coinTransactions,
+            listings: state.listings.map((l) => {
+              if (l.id !== exc.listingId) return l;
+              if (decision === 'completed') return { ...l, status: 'completed' };
+              if (decision === 'cancelled') return { ...l, status: 'active' };
+              return { ...l, status: 'reserved' };
+            }),
+            notifications: [
+              {
+                id: uid('notif'),
+                userId: otherUserId,
+                type: decision === 'completed' ? 'exchange_completed' : 'exchange_scheduled',
+                title:
+                  decision === 'completed'
+                    ? `Exchange completed (+${reward} Revalue Coins!)`
+                    : decision === 'cancelled'
+                    ? 'Exchange cancelled'
+                    : 'Exchange marked pending',
+                body:
+                  decision === 'completed'
+                    ? `${exc.listingTitle} is complete! Leave a rating & review.`
+                    : `${exc.listingTitle} status was updated to ${decision}.`,
+                relatedId: exc.id,
+                relatedRoute: `/exchange/${exc.id}`,
+                isRead: false,
+                createdAt: now,
+              },
+              ...state.notifications,
+            ],
+          };
+        });
       },
 
       requestBorrowReturn: (exchangeId) => {
@@ -947,6 +1246,52 @@ export const useAppStore = create<AppState>()(
           reviews: [review, ...state.reviews],
         }));
         return { ok: true };
+      },
+
+      redeemRewardItem: (rewardId) => {
+        const user = get().profiles.find((p) => p.id === get().currentUserId);
+        const reward = get().rewardsCatalog.find((r) => r.id === rewardId);
+        if (!user || !reward) {
+          return { ok: false, error: 'Reward item not found.' };
+        }
+        const balance = user.coinsBalance ?? 0;
+        if (balance < reward.costCoins) {
+          return {
+            ok: false,
+            error: `You need ${reward.costCoins - balance} more Revalue Coins to redeem this.`,
+          };
+        }
+        const now = new Date().toISOString();
+        const code = `RVL-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+        const redeemed: RedeemedReward = {
+          id: uid('rdm'),
+          userId: user.id,
+          rewardId: reward.id,
+          rewardTitle: reward.title,
+          partner: reward.partner,
+          costCoins: reward.costCoins,
+          voucherCode: code,
+          redeemedAt: now,
+        };
+        const tx: CoinTransaction = {
+          id: uid('coin'),
+          userId: user.id,
+          type: 'redeemed',
+          coins: reward.costCoins,
+          rupeeValue: Math.floor(reward.costCoins / COINS_PER_RUPEE),
+          title: `Redeemed: ${reward.title}`,
+          createdAt: now,
+        };
+        set((state) => ({
+          profiles: state.profiles.map((p) =>
+            p.id === user.id
+              ? { ...p, coinsBalance: Math.max(0, (p.coinsBalance ?? 0) - reward.costCoins) }
+              : p
+          ),
+          redeemedRewards: [redeemed, ...state.redeemedRewards],
+          coinTransactions: [tx, ...state.coinTransactions],
+        }));
+        return { ok: true, redeemed };
       },
 
       markNotificationRead: (id) => {
@@ -1137,7 +1482,7 @@ export const useAppStore = create<AppState>()(
       },
     }),
     {
-      name: 'revalue-app-storage-v3',
+      name: 'revalue-app-storage-v5',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         hasCompletedOnboarding: state.hasCompletedOnboarding,
@@ -1153,6 +1498,8 @@ export const useAppStore = create<AppState>()(
         messages: state.messages,
         offers: state.offers,
         exchanges: state.exchanges,
+        coinTransactions: state.coinTransactions,
+        redeemedRewards: state.redeemedRewards,
         reviews: state.reviews,
         notifications: state.notifications,
         blockedUserIds: state.blockedUserIds,
