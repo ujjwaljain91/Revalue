@@ -287,14 +287,24 @@ export interface ReportItem {
   createdAt: string;
 }
 
+export type VerificationMethod =
+  | 'institutional_email'
+  | 'college_id'
+  | 'invite_code'
+  | 'manual_review';
+
 export interface VerificationRequest {
   id: string;
   userId: string;
   userName: string;
   email: string;
   collegeName: string;
-  method: 'institutional_email' | 'invite_code' | 'manual_review';
+  method: VerificationMethod;
   inviteCode?: string;
+  institutionalEmail?: string;
+  rollNumber?: string;
+  idCardFrontUri?: string;
+  idCardBackUri?: string;
   status: VerificationStatus;
   createdAt: string;
 }

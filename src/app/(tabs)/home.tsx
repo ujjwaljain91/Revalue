@@ -231,7 +231,7 @@ export default function HomeScreen() {
             <Text style={styles.liveCountText}>{activeListings.length} active</Text>
           </View>
 
-          <Text style={styles.greeting}>Hey, Dtu!</Text>
+          <Text style={styles.greeting}>Hey, DTUite!</Text>
           <Text style={styles.subGreeting}>
             What are you looking for on campus today?
           </Text>

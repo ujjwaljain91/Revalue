@@ -140,7 +140,17 @@ interface AppState {
   resetPassword: (newPassword: string) => { ok: boolean; error?: string };
   changePassword: (current: string, next: string) => { ok: boolean; error?: string };
   updateProfile: (patch: Partial<Profile>) => void;
-  submitVerification: (method: 'institutional_email' | 'invite_code' | 'manual_review', inviteCode?: string) => void;
+  submitVerification: (
+    method: 'institutional_email' | 'college_id' | 'invite_code' | 'manual_review',
+    inviteCode?: string,
+    details?: {
+      institutionalEmail?: string;
+      rollNumber?: string;
+      idCardFrontUri?: string;
+      idCardBackUri?: string;
+      verifiedByOtp?: boolean;
+    }
+  ) => void;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 
@@ -460,20 +470,25 @@ export const useAppStore = create<AppState>()(
         }));
       },
 
-      submitVerification: (method, inviteCode) => {
+      submitVerification: (method, inviteCode, details) => {
         const user = get().profiles.find((p) => p.id === get().currentUserId);
         if (!user) return;
         const autoApproveInvite = method === 'invite_code' && inviteCode?.trim().toUpperCase() === 'REVALUE2026';
-        const nextStatus = autoApproveInvite ? 'verified' : 'pending';
+        const autoApproveOtp = method === 'institutional_email' && Boolean(details?.verifiedByOtp);
+        const nextStatus = autoApproveInvite || autoApproveOtp ? 'verified' : 'pending';
 
         const req: VerificationRequest = {
           id: uid('ver'),
           userId: user.id,
           userName: user.fullName,
-          email: user.email,
+          email: details?.institutionalEmail?.trim() || user.email,
           collegeName: user.collegeName,
           method,
           inviteCode: inviteCode?.trim(),
+          institutionalEmail: details?.institutionalEmail?.trim(),
+          rollNumber: details?.rollNumber?.trim(),
+          idCardFrontUri: details?.idCardFrontUri,
+          idCardBackUri: details?.idCardBackUri,
           status: nextStatus,
           createdAt: new Date().toISOString(),
         };
